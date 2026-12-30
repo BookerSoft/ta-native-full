@@ -4,8 +4,8 @@ Total Annihilation as a native program for macOS, Linux and Windows, on the way 
 same screens and menus.
 
 Graphics, sound, input, scaling, music, movies, files and network play are our own code (`runtime/`). The game's own rules are still
-translated from your copy of the game while building, and are replaced by handwritten C++ part by part (`re/`), as each part is
-finished and tested. **There is no code or data of the game in this repository, and it does not run without your own copy.**
+translated from your copy of the game while building. They are being replaced by handwritten C++ part by part; that work is not in
+this repository yet, so leave the build option `TA_RE` off. **There is no code or data of the game in this repository, and it does not run without your own copy.**
 
 `recomp/` translates every x86 function in your own `TotalA.exe` into C. `runtime/` replaces what
 Windows provided. Both are compiled into one ordinary executable for the target machine.
