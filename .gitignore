@@ -1,0 +1,11 @@
+# made from your own copy of the game: never add these
+gen/
+*.exe
+*.dll
+patches.bin
+re/data/
+# local
+build/
+dist/
+__pycache__/
+.DS_Store
