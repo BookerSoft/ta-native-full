@@ -75,7 +75,7 @@ Keep `ta-native`, `talauncher`, `gpgnet4ta` and `maptool` in one folder, registe
   counted; ask TA Forever's admins before using it there.
 - The Community Patch's own check between players (VERCHECK REPORT) runs unchanged and passes against the original game.
 - Live player status (`PLAYER_STATUS`) needs a `tdraw.dll` that provides `TAFGameState`; the one this was tested with does not.
-- The bridge is built for Apple Silicon and ARM Linux in `dist`; run `lobby/build-bridge.sh` for others. It needs Qt 5 (`brew install qt@5`; Debian: `libqt5network5t64 libqt5widgets5t64`).
+- Build the bridge with `lobby/build-bridge.sh`; `lobby/universal-helpers.sh` joins an Intel and an Apple Silicon build for Macs. It needs Qt 5 (`brew install qt@5`; Debian: `libqt5network5t64 libqt5widgets5t64`).
 
 ## Community Patch / ProTA DLLs
 If `dplayx.dll`, `tdraw.dll`, `tplayx.dll` and `online.dll` lie beside `TotalA.exe`, `build.sh` translates them too and the game
@@ -89,8 +89,14 @@ uses them as on Windows: `dplayx.dll` applies its patches and picks the settings
 ## Mouse buttons and Cmd+P
 `runtime/keymap.c` turns the middle and side buttons, and side button + click, into keys, and Cmd+P into Pause. It reads the
 settings of the client's "Mouse buttons" window (`~/.taforever/mac-fixes/pausekey/taf-input.ini`; `TA_INPUT_INI` names another
-file) and notices changes while the game runs. It needs no Accessibility permission, unlike the client's TA Mouse Remap.
-In a `TA_SCRIPT`, `btn <2|4|5> <1|0>` presses a button and `cmdp` is Cmd+P.
+file; without the client's file it is `input.ini` in the user folder) and notices changes while the game runs. It needs no Accessibility permission, unlike the client's TA Mouse Remap.
+
+Ctrl+M (or Cmd+M) opens a window for these settings, in the menus and in battles (which go on behind it). Click a box, or press the
+mouse button itself (or a side button with a click), then press the key, also with Ctrl, Alt or Shift; Esc leaves it as it is. `x` or
+Backspace clears a row, Space chooses the marked one, Enter is OK. It is saved in the same file and works at once. Letters, digits, F1 to
+F12 and the named keys can be used, the ones the client's window knows. See `runtime/mousemenu.c`.
+
+In a `TA_SCRIPT`, `btn <2|4|5> <1|0>` presses a button, `cmdp` is Cmd+P, `ctrl 109` is Ctrl+M, `hold` and `let` press and release a key.
 
 ## Music
 `runtime/music.c` replaces `wgmus.dll`. It reads `wgmus.ini` and plays the MP3 or WAV files of the music folder.
@@ -122,6 +128,10 @@ Enter and Esc work too. At 2560 x 1440 "Auto" means:
 - **Side panel, 1.5x** (from 1080 lines): minimap, build pictures, orders, in-game menu, and the option and save windows that open out of it.
 - **Text and bars, 2x** (1.5x from 1080 lines): chat, resource bar, unit information bar. A bar returns to the size of the map while the
   mouse is at it.
+
+Besides the usual sizes, the options menu offers the real pixels of every connected screen (on a Retina screen, and on a MacBook with a
+camera housing also the area below it). From 2000 lines "Auto" means 2x, 2x and 3x. Above 2560 x 1440 the map has a smallest size (1.8x
+at 3456 x 2160), because the original game crashes on maps that are smaller than its view.
 
 The numbers (1 to 3, or `auto`) are kept in `map-scale.txt`, `panel-scale.txt` and `text-scale.txt` in the user folder (on a Mac
 `~/Library/Application Support/ta-native`); `TA_MAP_SCALE`, `TA_PANEL_SCALE` and `TA_TEXT_SCALE` come first. The game itself runs a

@@ -21,10 +21,15 @@ static u32 vk(SDL_Keycode s){if(s>='a'&&s<='z')return (u32)s-32;if(s>='0'&&s<='9
     case SDLK_KP_0:return 96;case SDLK_KP_MULTIPLY:return 106;case SDLK_KP_PLUS:return 107;case SDLK_KP_MINUS:return 109;case SDLK_KP_PERIOD:return 110;case SDLK_KP_DIVIDE:return 111;case SDLK_PRINTSCREEN:return 44;case SDLK_NUMLOCKCLEAR:return 144;}
     if(s>=SDLK_KP_1&&s<=SDLK_KP_9)return 97+(u32)(s-SDLK_KP_1);return 0;}
 static u32 btns(void){return (keyst[1]?1u:0)|(keyst[2]?2u:0)|(keyst[4]?16u:0)|(keyst[16]?4u:0)|(keyst[17]?8u:0);}
-static void mouse(int b,bool down,bool dbl){static const u32 v[4]={0,1,4,2},m[4]={0,0x201,0x207,0x204};if(b<1||b>3)return;if(ui_on&&down){if(b==1)ui_mouse(0,0,1);return;}keyst[v[b]]=down;if(down)keyhit[v[b]]=1;post(mainwnd,m[b]+(down?(dbl?2:0):1),btns(),((u32)my<<16)|(u16)mx);}
-static void key(u32 v,bool down,bool rep,u32 sc){if(!v)return;if(ui_on&&down){ui_key(v);return;}bool alt=keyst[18]||v==18;keyst[v]=down;if(down)keyhit[v]=1;u32 l=1|(sc<<16)|(down?(rep?0x40000000u:0):0xC0000000u)|(alt?0x20000000u:0);post(mainwnd,(alt&&v!=18?0x104:0x100)+(down?0:1),v,l);}
+static void mouse(int b,bool down,bool dbl){static const u32 v[4]={0,1,4,2},m[4]={0,0x201,0x207,0x204};if(b<1||b>3)return;keyst[v[b]]=down;if(down)keyhit[v[b]]=1;post(mainwnd,m[b]+(down?(dbl?2:0):1),btns(),((u32)my<<16)|(u16)mx);}
+// A button press or release: for the port's own window, a key, or the game's. What went down in the window is not let go in the game.
+static void click(int b,bool down,bool dbl){static u32 mine;u32 bit=1u<<(b&31);if(ui_on&&down){mine|=bit;ui_click(b,true);return;}if(!down&&mine&bit){mine&=~bit;if(ui_on)ui_click(b,false);return;}if(!keymap_mouse(b,down))mouse(b,down,dbl);}
+static void key(u32 v,bool down,bool rep,u32 sc){if(!v)return;if(ui_on&&down){if(!rep||(v>=37&&v<=40))ui_key(v);return;}if(ui_on)ui_keyup(v);bool alt=keyst[18]||v==18;keyst[v]=down;if(down)keyhit[v]=1;u32 l=1|(sc<<16)|(down?(rep?0x40000000u:0):0xC0000000u)|(alt?0x20000000u:0);post(mainwnd,(alt&&v!=18?0x104:0x100)+(down?0:1),v,l);}
 // Ctrl+S (or Cmd+S) in the menus opens the scaling window. While a battle is being loaded its sizes must not change.
-static bool scaling(void){u32 g=L32(0x511de8);if(ui_on||lay.on||text_ingame()||!g||!mem_ok(g+0x391f5,4)||L32(g+0x391f5)==0x497f40)return false;ui_open((int)L32(g+0x37f1b),(int)L32(g+0x37f1f));ui_mouse(mx,my,0);return true;}
+static bool scaling(void){u32 g=L32(0x511de8);if(ui_on||lay.on||text_ingame()||!g||!mem_ok(g+0x391f5,4)||L32(g+0x391f5)==0x497f40)return false;ui_open((int)L32(g+0x37f1b),(int)L32(g+0x37f1f));ui_moved(mx,my);return true;}
+// Ctrl+M (or Cmd+M) opens the mouse button window, in battles too: the game goes on behind it.
+static int atx,aty; // where the pointer is on the shown picture
+static bool mousemenu(void){u32 g=L32(0x511de8);if(ui_on||!g||!mem_ok(g+0x391f5,4)||L32(g+0x391f5)==0x497f40)return false;if(!ui_open_mouse())return false;keymap_letgo();ui_moved(atx,aty);return true;}
 // A key press made by keymap.c, with the character message that typing it would give.
 void win_key(u32 v,bool down,bool rep){key(v,down,rep,0);if(!down)return;u32 ch=0;bool sh=keyst[16],ct=keyst[17];
     if(v>='A'&&v<='Z')ch=ct?v-64:sh?v:v+32;else if(v==13||v==27||v==8||v==9)ch=v;else if(ct)return;else if(v==32||(v>='0'&&v<='9'&&!sh))ch=v;else if(v==107)ch='+';else if(v==109)ch='-';
@@ -48,7 +53,7 @@ static int boxes(Box*b,int max){int n=0,last=0;u32 g=L32(0x511de8),q=g&&mem_ok(g
 static bool inpanel(float x,float y){if(x<pw)return true;Box b[16];int n=boxes(b,16);
     for(int i=0;i<n;i++){Box v=b[i];SDL_FRect a=onmap((float)v.x,(float)v.y,(float)v.w,(float)v.h),m={(float)v.x*lay.p,(float)v.y*lay.p,(float)v.w*lay.p,(float)v.h*lay.p};if(!v.big){if(in(&a,x,y))return false;}else if(in(&a,x,y)||in(&m,x,y))return true;}
     return false;}
-static void pointed(int px,int py){static bool panel;if(ui_on){ui_mouse(px,py,0);return;}if(!lay.on){moved(px,py);return;}float x=(float)px+.5f,y=(float)py+.5f;
+static void pointed(int px,int py){static bool panel;atx=px;aty=py;if(ui_on){ui_moved(px,py);return;}if(!lay.on){moved(px,py);return;}float x=(float)px+.5f,y=(float)py+.5f;
     if(!split){SDL_FRect f=fit();moved((int)((x-f.x)*(float)lay.gw/f.w),(int)((y-f.y)*(float)lay.gh/f.h));return;}
     if(!(keyst[1]||keyst[2]||keyst[4]))panel=inpanel(x,y);if(panel){moved((int)(x/lay.p),(int)(y/lay.p));return;}
     // the outermost pixels stay the outermost ones, for scrolling at the edge
@@ -59,18 +64,19 @@ static void moved(int x,int y){if(x<0)x=0;if(y<0)y=0;if(x>=modew)x=modew-1;if(y>
 typedef struct{u32 t;char op[12],arg[200];}Step;static Step*script;static int ns,sp_;static u32*lastpix;static int lpw,lph;
 static void shot(const char*f);
 static void keydown(SDL_Keycode k,SDL_Keymod mod,bool rep,u32 sc){if(k==SDLK_RETURN&&(mod&SDL_KMOD_ALT)){if(!rep)SDL_SetWindowFullscreen(win,!(SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN));return;}
-        if(k==SDLK_P&&(mod&SDL_KMOD_GUI)&&(rep||keymap_cmd_p()))return;
+        if(k==SDLK_P&&(mod&SDL_KMOD_GUI)&&!ui_on&&(rep||keymap_cmd_p()))return;
         if(k==SDLK_S&&(mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&scaling())return;
-        if(ui_on){key(vk(k),true,rep,sc);return;}
+        if(k==SDLK_M&&(mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&!rep&&mousemenu())return;
+        if(ui_on){if(!(mod&SDL_KMOD_GUI))key(vk(k),true,rep,sc);return;}
         key(vk(k),true,rep,sc);
         {u32 v=vk(k);if(v==13||v==27||v==8||v==9)post(mainwnd,0x102,v,1);else if((mod&SDL_KMOD_CTRL)&&v>='A'&&v<='Z')post(mainwnd,0x102,v-64,1);}}
 static void shot(const char*f);
 static void run_script(void){static bool init;if(!init){init=true;const char*p=getenv("TA_SCRIPT");FILE*f=p?fopen(p,"r"):0;char l[300];while(f&&fgets(l,sizeof l,f)){Step s={0};if(sscanf(l,"%u %11s %199[^\r\n]",&s.t,s.op,s.arg)<2)continue;script=realloc(script,sizeof(Step)*(size_t)(ns+1));script[ns++]=s;}if(f)fclose(f);}
     while(sp_<ns&&script[sp_].t<=now_ms()){Step*s=&script[sp_++];int x=mx,y=my;sscanf(s->arg,"%d %d",&x,&y);
-        if(!strcmp(s->op,"move"))pointed(x,y);else if(!strcmp(s->op,"down")){pointed(x,y);mouse(1,true,false);}else if(!strcmp(s->op,"up")){pointed(x,y);mouse(1,false,false);}
-        else if(!strcmp(s->op,"rdown")){pointed(x,y);mouse(3,true,false);}else if(!strcmp(s->op,"rup")){pointed(x,y);mouse(3,false,false);}
+        if(!strcmp(s->op,"move"))pointed(x,y);else if(!strcmp(s->op,"down")){pointed(x,y);click(1,true,false);}else if(!strcmp(s->op,"up")){pointed(x,y);click(1,false,false);}
+        else if(!strcmp(s->op,"rdown")){pointed(x,y);click(3,true,false);}else if(!strcmp(s->op,"rup")){pointed(x,y);click(3,false,false);}
         else if(!strcmp(s->op,"key")){bool was=ui_on;key((u32)x,true,false,0);if(!was&&(x==13||x==27||x==8))post(mainwnd,0x102,(u32)x,1);key((u32)x,false,false,0);}else if(!strcmp(s->op,"text")){for(char*p=s->arg;*p;p++)post(mainwnd,0x102,(u8)*p,1);}
-        else if(!strcmp(s->op,"btn")){if(!keymap_mouse(x,y!=0))mouse(x,y!=0,false);}else if(!strcmp(s->op,"cmdp"))keymap_cmd_p();else if(!strcmp(s->op,"ctrl"))keydown((SDL_Keycode)x,SDL_KMOD_LCTRL,false,0);else if(!strcmp(s->op,"shot"))shot(s->arg);else if(!strcmp(s->op,"quit")){extern void rt_exit(u32);LOG("script finished");rt_exit(0);}}}
+        else if(!strcmp(s->op,"btn"))click(x,y!=0,false);else if(!strcmp(s->op,"hold"))key((u32)x,true,false,0);else if(!strcmp(s->op,"let"))key((u32)x,false,false,0);else if(!strcmp(s->op,"cmdp"))keymap_cmd_p();else if(!strcmp(s->op,"ctrl"))keydown((SDL_Keycode)x,SDL_KMOD_LCTRL,false,0);else if(!strcmp(s->op,"shot"))shot(s->arg);else if(!strcmp(s->op,"quit")){extern void rt_exit(u32);LOG("script finished");rt_exit(0);}}}
 void win_post(u32 h,u32 m,u32 w,u32 l){post(h,m,w,l);}
 void music_poll(void);
 static bool dirty;
@@ -81,13 +87,13 @@ void win_pump(CPU*c){(void)c;if(!on_main())return;text_init();if(ui_on)dirty=tru
     switch(e.type){
     case SDL_EVENT_QUIT:post(mainwnd,0x10,0,0);break;
     case SDL_EVENT_MOUSE_MOTION:pointed((int)floorf(e.motion.x),(int)floorf(e.motion.y));break;
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:pointed((int)floorf(e.button.x),(int)floorf(e.button.y));if(!keymap_mouse(e.button.button,true))mouse(e.button.button,true,e.button.clicks==2);break;
-    case SDL_EVENT_MOUSE_BUTTON_UP:pointed((int)floorf(e.button.x),(int)floorf(e.button.y));if(!keymap_mouse(e.button.button,false))mouse(e.button.button,false,false);break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:pointed((int)floorf(e.button.x),(int)floorf(e.button.y));click(e.button.button,true,e.button.clicks==2);break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:pointed((int)floorf(e.button.x),(int)floorf(e.button.y));click(e.button.button,false,false);break;
     case SDL_EVENT_MOUSE_WHEEL:{static float part;part+=e.wheel.y;int n=(int)part;part-=(float)n;if(n)post(mainwnd,0x20a,(u32)(n*120)<<16,((u32)my<<16)|(u16)mx);}break; // touchpads scroll by fractions
     case SDL_EVENT_KEY_DOWN:keydown(e.key.key,e.key.mod,e.key.repeat,e.key.scancode);break;
     case SDL_EVENT_KEY_UP:key(vk(e.key.key),false,false,e.key.scancode);break;
     case SDL_EVENT_TEXT_INPUT:if(!ui_on&&!(SDL_GetModState()&(SDL_KMOD_CTRL|SDL_KMOD_GUI)))for(const char*p=e.text.text;*p;p++)if((u8)*p<128)post(mainwnd,(SDL_GetModState()&SDL_KMOD_ALT)?0x106:0x102,(u8)*p,1);break;
-    case SDL_EVENT_WINDOW_FOCUS_LOST:memset(keyst,0,256);keymap_reset();break;}}
+    case SDL_EVENT_WINDOW_FOCUS_LOST:memset(keyst,0,256);keymap_reset();ui_reset();break;}}
     u32 t=now_ms();for(int i=0;i<16;i++)if(timers[i].ms&&(s32)(t-timers[i].next)>=0){timers[i].next=t+timers[i].ms;post(timers[i].h,0x113,timers[i].id,timers[i].proc);}}
 
 U(RegisterClassA,1){u32 p=A(0);if(ncls<32){u32 n=L32(p+36);snprintf(classes[ncls].name,64,"%s",n>0xffff?GS(n):"atom");classes[ncls++].proc=L32(p+4);}return 0xC000+(u32)ncls;}
@@ -159,10 +165,25 @@ U(DialogBoxIndirectParamA,5){LOG("dialog box requested: skipped");return ~0u;} U
 U(GetDlgItem,2){return 0;} U(GetDlgItemTextA,4){if(A(3))W8(g_mem,A(2),0);return 0;} U(SetDlgItemTextA,3){return 0;} U(SendDlgItemMessageA,5){return 0;} U(CheckDlgButton,3){return 0;}
 
 // ---- presentation
+#ifdef __APPLE__
+// Cmd+M is also "Minimize" in the Window menu that SDL makes. The menu item stays, only its key is taken away.
+#include <dlfcn.h>
+static void free_cmd_m(void){void*(*m)()=dlsym(RTLD_DEFAULT,"objc_msgSend"),*(*cls)(const char*)=dlsym(RTLD_DEFAULT,"objc_getClass"),*(*sel)(const char*)=dlsym(RTLD_DEFAULT,"sel_registerName");if(!m||!cls||!sel)return;
+    #define M(T,o,s,...) ((T)m)(o,sel(s),##__VA_ARGS__)
+    typedef void*(*F0)(void*,void*);typedef void*(*F1)(void*,void*,void*);typedef long(*FL)(void*,void*);typedef void*(*FI)(void*,void*,long);
+    void*app=cls("NSApplication")?M(F0,cls("NSApplication"),"sharedApplication"):0,*w=app?M(F0,app,"windowsMenu"):0;long n=w?M(FL,w,"numberOfItems"):0;
+    for(long i=0;i<n;i++){void*it=M(FI,w,"itemAtIndex:",i),*k=M(F0,it,"keyEquivalent");const char*s=k?(const char*)M(F0,k,"UTF8String"):0;
+        if(s&&!strcmp(s,"m")){void*none=M(F0,cls("NSString"),"string");M(F1,it,"setKeyEquivalent:",none);VLOG("Cmd+M taken from the Window menu");}}
+    #undef M
+}
+#endif
 static void need_window(void){if(win||!on_main())return;int s=1;SDL_Rect b;if(SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(),&b))while(modew*(s+1)<=b.w&&modeh*(s+1)<=b.h)s++;
     const char*fe=getenv("TA_FULLSCREEN");bool full=!g_window&&!(fe&&!strcmp(fe,"0")); // full screen unless --window or TA_FULLSCREEN=0
     win=SDL_CreateWindow("Total Annihilation",modew*s,modeh*s,SDL_WINDOW_RESIZABLE|(getenv("TA_HIDDEN")?SDL_WINDOW_HIDDEN:0)|(full?SDL_WINDOW_FULLSCREEN:0)|SDL_WINDOW_HIGH_PIXEL_DENSITY);
     ren=SDL_CreateRenderer(win,!strcmp(SDL_GetCurrentVideoDriver(),"dummy")?SDL_SOFTWARE_RENDERER:0);if(!ren)ren=SDL_CreateRenderer(win,SDL_SOFTWARE_RENDERER);if(!ren){LOG("no renderer: %s",SDL_GetError());return;}
+    #ifdef __APPLE__
+    free_cmd_m();
+    #endif
     SDL_HideCursor();SDL_StartTextInput(win);int ww,wh;SDL_GetWindowSize(win,&ww,&wh);LOG("video driver %s, renderer %s, %s %dx%d",SDL_GetCurrentVideoDriver(),SDL_GetRendererName(ren),SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN?"full screen":"window",ww,wh);}
 typedef struct{int w,h,bpp,pitch;u32 bits,caps,pal,back,ck,clip,obj,dc;bool hasck;int refs;}Surf;
 static Surf surfs[2048];static int nsurf;static u32 primary;static bool dirty;static u32 lastpres;
@@ -218,8 +239,16 @@ static u32 mksurf(int w,int h,int bpp,u32 caps){int i;for(i=1;i<nsurf&&surfs[i].
 COM(DD,CreateSurface,4){u32 d=A(1),f=L32(d+4),caps=(f&1)?L32(d+104):0x40;int w=(f&4)?(int)L32(d+12):modew,h=(f&2)?(int)L32(d+8):modeh,bpp=(f&0x1000)&&L32(d+84)?(int)L32(d+84):modebpp;if(caps&0x200){w=modew;h=modeh;bpp=modebpp;}
     u32 o=mksurf(w,h,bpp,caps|((caps&0x200)?0x8000000|0x10000000|0x4000:(caps&0x800)?0:0x10000000|0x4000));if(!o)return 0x8007000e;VLOG("surface %dx%dx%d caps %x",w,h,bpp,caps);if(caps&0x200)primary=o;
     if((f&0x20)&&L32(d+20)){u32 b=mksurf(w,h,bpp,(S(o)->caps&~0x200u)|4);S(o)->back=b;S(b)->back=o;}P32(A(2),o);return 0;}
-static const u16 modes[][2]={{640,480},{800,600},{1024,768},{1152,864},{1280,720},{1280,800},{1280,960},{1280,1024},{1366,768},{1440,900},{1600,900},{1600,1200},{1680,1050},{1920,1080},{1920,1200},{2560,1440}};
-COM(DD,EnumDisplayModes,5){u32 cb=A(4),x=A(3);u32 d=galloc(108);for(u32 i=0;i<sizeof modes/4;i++){Surf s={.w=modes[i][0],.h=modes[i][1],.bpp=8,.pitch=modes[i][0]};P32(d,108);descout(&s,d);P32(d+4,0x4100e|8);if(!call_guest(c,cb,2,d,x))break;}gfree(d);return 0;}
+// The usual modes, then the real pixels of every screen (on a Retina screen more than its size in points). A MacBook with a camera
+// housing shows a full-screen window below it, in an area of 16:10, so that size is offered too. The game has room for 100 modes.
+static u16 modes[48][2]={{640,480},{800,600},{1024,768},{1152,864},{1280,720},{1280,800},{1280,960},{1280,1024},{1366,768},{1440,900},{1600,900},{1600,1200},{1680,1050},{1920,1080},{1920,1200},{2560,1440}};
+static u32 nmodes=16;
+static void addmode(int w,int h){w&=~7;h&=~1;if(w<1024||h<720||w>8192||h>8192||nmodes==sizeof modes/4)return;u32 at=0;for(;at<nmodes;at++){int a=modes[at][0],b=modes[at][1];if(a==w&&b==h)return;if(a>w||(a==w&&b>h))break;}
+    memmove(modes+at+1,modes+at,(nmodes++-at)*sizeof*modes);modes[at][0]=(u16)w;modes[at][1]=(u16)h;LOG("screen mode %dx%d added",w,h);}
+static void addscreen(int w,int h){addmode(w,h);if(h*16>w*10&&h*16<w*10+w/2)addmode(w,w*10/16);}
+static void screenmodes(void){static bool done;if(done)return;done=true;int n=0,w,h;const char*e=getenv("TA_SCREEN");if(e&&sscanf(e,"%dx%d",&w,&h)==2){addscreen(w,h);return;} // for tests: another screen's size
+    SDL_DisplayID*d=SDL_GetDisplays(&n);for(int i=0;d&&i<n;i++){const SDL_DisplayMode*m=SDL_GetDesktopDisplayMode(d[i]);if(!m)continue;float k=m->pixel_density>0?m->pixel_density:1;addscreen((int)lroundf((float)m->w*k),(int)lroundf((float)m->h*k));}SDL_free(d);}
+COM(DD,EnumDisplayModes,5){screenmodes();u32 cb=A(4),x=A(3);u32 d=galloc(108);for(u32 i=0;i<nmodes;i++){Surf s={.w=modes[i][0],.h=modes[i][1],.bpp=8,.pitch=modes[i][0]};P32(d,108);descout(&s,d);P32(d+4,0x4100e|8);if(!call_guest(c,cb,2,d,x))break;}gfree(d);return 0;}
 COM(DD,EnumSurfaces,5){return 0;} COM(DD,FlipToGDISurface,1){return 0;}
 COM(DD,GetCaps,3){for(int k=1;k<3;k++){u32 p=A(k);if(!p)continue;u32 n=L32(p);if(n<64||n>400)n=316;memset(G(p),0,n);P32(p,n);P32(p+4,0x4|0x40|0x400000|0x4000000|0x10000000);P32(p+12,0x200);P32(p+60,64<<20);P32(p+64,60<<20);}return 0;}
 COM(DD,GetDisplayMode,2){Surf s={.w=modew,.h=modeh,.bpp=modebpp,.pitch=modew*modebpp/8};descout(&s,A(1));return 0;}

@@ -18,11 +18,14 @@ static const char*const sc_env[SC_N]={"TA_MAP_SCALE","TA_PANEL_SCALE","TA_TEXT_S
 void sc_load(void){static bool done;if(done)return;done=true;for(int i=0;i<SC_N;i++){const char*e=getenv(sc_env[i]);char b[32]="",p[1100];if(!e){snprintf(p,sizeof p,"%s/%s",g_userdir,sc_file[i]);FILE*f=fopen(p,"r");if(f){if(!fgets(b,sizeof b,f))b[0]=0;fclose(f);}e=b;}
         float v=(float)atof(e);sc_set[i]=v>0?v<1?1:v>3?3:v:0;}}
 void sc_save(void){for(int i=0;i<SC_N;i++){char p[1100];snprintf(p,sizeof p,"%s/%s",g_userdir,sc_file[i]);FILE*f=fopen(p,"w");if(!f){LOG("cannot write %s",p);continue;}if(sc_set[i]>0)fprintf(f,"%g\n",sc_set[i]);else fputs("auto\n",f);fclose(f);}}
-float sc_auto(int i,int h){return i==SC_MAP?h>=1440?1.5f:1:i==SC_PANEL?h>=1080?1.5f:1:h>=1440?2:h>=1080?1.5f:1;}
+float sc_auto(int i,int h){if(h>=2000)return i==SC_TEXT?3:2;return i==SC_MAP?h>=1440?1.5f:1:i==SC_PANEL?h>=1080?1.5f:1:h>=1440?2:h>=1080?1.5f:1;}
 // The panel's 480 lines have to fit, and the game needs 1024 by 720 pixels of its own.
 float sc_limit(int i,int w,int h){float m=3,v;if(w<1024||h<768||w>8192)return 1;if(i==SC_PANEL){v=(float)h/480;if(v<m)m=v;v=1+(float)(w-1024)/128;if(v<m)m=v;}
     else if(i==SC_MAP){v=(float)h/720;if(v<m)m=v;v=(float)(w-192)/896;if(v<m)m=v;}return m<1?1:m;}
-static float size(int i,int w,int h){sc_load();float v=sc_set[i]>0?sc_set[i]:sc_auto(i,h),m=sc_limit(i,w,h);return v>m?m:v;}
+// On screens above 2560 by 1440 the game's own picture stays within 2560 by 1200: where a map is smaller than the view, the original
+// reads outside its tiles and crashes. Lava Run, 1280 high, is the first: its view may not reach 1184, the picture less the bars' 64.
+float sc_least(int i,int w,int h){float a=(float)w/2560,b=h>1440?(float)h/1200:1,m=sc_limit(i,w,h);if(i!=SC_MAP)return 1;if(b>a)a=b;if(a<1)a=1;return a>m?m:a;}
+static float size(int i,int w,int h){sc_load();float v=sc_set[i]>0?sc_set[i]:sc_auto(i,h),m=sc_limit(i,w,h),n=sc_least(i,w,h);return v>m?m:v<n?n:v;}
 // ---- larger side panel and map. The panel is 128 pixels wide in dozens of places in the game, so it keeps that size there, and
 // so does everything on the map. A battle is given a smaller display mode than the chosen one, and the picture is put together
 // from the panel and the map, each magnified (see draw and pointed in video.c). The game never sees the larger size, and the
