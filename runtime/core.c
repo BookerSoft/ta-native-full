@@ -258,6 +258,10 @@ static bool load(GuestModule*m,const char*path){if(m->at)return true;FILE*h=fope
     if(base!=0x400000)loadorder[nload++]=m;LOG("loaded %s at %08x, %u functions",m->name,base,m->nfn);
     free(f);return true;}
 char g_cmdline[1024];
+// While it loads the unit types, the game (0x42d2e0) collects what a unit can build in a block for 30 entries and does not check.
+// ProTA has units with up to 35. At the end of a page of small blocks the rest destroyed the head of the next page: a crash.
+// Room for 60, unless a DLL has changed this already.
+static void more_build_entries(void){u8*p=G(0x42d971);if(p[0]==0x6a&&p[1]==0x3c){p[1]=0x78;code_rescan();}}
 int main(int argc,char**argv){
     const char*gd=0,*ud=0;snprintf(g_cmdline,sizeof g_cmdline,"C:\\TOTALA\\TotalA.exe");
     for(int i=1;i<argc;i++){int lk=lobby_args(argv+i,argc-i);if(lk){i+=lk-1;continue;}if(!strcmp(argv[i],"--no-dlls"))g_nodlls=true;else if(!strcmp(argv[i],"--window"))g_window=true;else if(!strcmp(argv[i],"--dump-patches")&&i+1<argc)g_dump=argv[++i];else if(!strcmp(argv[i],"--learn")&&i+1<argc)g_learn=argv[++i];else if(!strcmp(argv[i],"--game")&&i+1<argc)gd=argv[++i];else if(!strcmp(argv[i],"--user")&&i+1<argc)ud=argv[++i];else if(!strcmp(argv[i],"-v"))g_verbose++;
@@ -279,5 +283,6 @@ int main(int argc,char**argv){
     GuestModule*ta=mod_named("totala");if(!ta||!load(ta,p)){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Total Annihilation","TotalA.exe was not found or does not match this build. Start with --game <folder>.",0);return 1;}
     gil_lock();g_cpu0=tl_cpu=cpu_new(0x200000);for(int i=0;i<nload;i++){if(loadorder[i]->started)continue;loadorder[i]->started=1;LOG("starting %s.dll",loadorder[i]->name);call_guest(g_cpu0,loadorder[i]->entry,3,loadorder[i]->base,1,1);code_rescan();}
     if(g_dump){dump_patches(g_dump);return 0;}
+    more_build_entries();
     if(re_init(g_cpu0))return 0;
     call_guest(g_cpu0,ta->entry,0);return 0;}
